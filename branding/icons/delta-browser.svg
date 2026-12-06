@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Delta Browser app icon: Midnight tile, luminous delta, orbit ring with the Delta "packet". -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="48" x2="0" y2="976" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e4370"/>
+      <stop offset="0.55" stop-color="#0c1f38"/>
+      <stop offset="1" stop-color="#061223"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="330" cy="150" r="660" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.17"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="512" cy="600" r="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bcd8ff" stop-opacity="0.34"/>
+      <stop offset="0.55" stop-color="#bcd8ff" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#bcd8ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="delta" x1="0" y1="299" x2="0" y2="773" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#dce9ff"/>
+      <stop offset="1" stop-color="#9dc1f6"/>
+    </linearGradient>
+    <linearGradient id="ringBack" x1="124" y1="0" x2="900" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bcd8ff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#bcd8ff" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="ringFront" x1="124" y1="0" x2="900" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bcd8ff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#eef5ff" stop-opacity="1"/>
+    </linearGradient>
+    <radialGradient id="packet" cx="795" cy="603" r="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff6e4"/>
+      <stop offset="0.55" stop-color="#ecd3a4"/>
+      <stop offset="1" stop-color="#c49d62"/>
+    </radialGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="212" fill="url(#tile)"/>
+  <rect x="48" y="48" width="928" height="928" rx="212" fill="url(#sheen)"/>
+  <rect x="52" y="52" width="920" height="920" rx="208" fill="none" stroke="#bcd8ff" stroke-opacity="0.3" stroke-width="8"/>
+  <circle cx="512" cy="600" r="390" fill="url(#glow)"/>
+  <path d="M124 696.8A400 128 -14 0 1 900 503.2" fill="none" stroke="url(#ringBack)" stroke-width="30" stroke-linecap="round"/>
+  <path fill="url(#delta)" fill-rule="evenodd" d="M512 298.9 781.7 773.2H242.3ZM512 488 394.2 695.7H629.8Z"/>
+  <path d="M900 503.2A400 128 -14 0 1 124 696.8" fill="none" stroke="#061223" stroke-opacity="0.55" stroke-width="54" stroke-linecap="round"/>
+  <path d="M900 503.2A400 128 -14 0 1 124 696.8" fill="none" stroke="url(#ringFront)" stroke-width="30" stroke-linecap="round"/>
+  <circle cx="808" cy="619" r="50" fill="#061223" fill-opacity="0.6"/>
+  <circle cx="808" cy="619" r="40" fill="url(#packet)"/>
+</svg>

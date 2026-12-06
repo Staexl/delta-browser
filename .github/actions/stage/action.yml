@@ -1,0 +1,96 @@
+name: Build stage
+description: Restore the build tree (unless it is already there), run ninja until the deadline, then pack or collect
+
+inputs:
+  n:
+    description: Stage number (artifact delta-out-<n> is produced by this stage)
+    required: true
+  prev:
+    description: Previous stage number (expressions cannot subtract), used when restore is true
+    required: false
+    default: ''
+  restore:
+    description: Download and unpack delta-src and delta-out-<prev> first ("true" for stage 2 and later)
+    required: false
+    default: 'true'
+  jobs:
+    description: ninja -j value
+    required: true
+  stage_minutes:
+    description: Build deadline in minutes from job start
+    required: true
+
+outputs:
+  finished:
+    description: "true when ninja completed the build, otherwise false"
+    value: ${{ steps.build.outputs.finished }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download delta-src
+      if: ${{ inputs.restore == 'true' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: delta-src
+        path: ${{ env.DELTA_ARCH }}\dl-src
+
+    - name: Download previous build output
+      if: ${{ inputs.restore == 'true' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: delta-out-${{ inputs.prev }}
+        path: ${{ env.DELTA_ARCH }}\dl-out
+
+    - name: Unpack source and build output, then gn gen
+      if: ${{ inputs.restore == 'true' }}
+      shell: pwsh
+      run: |
+        ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-src\src.zip" -Dest "$env:DELTA_WORK\src"
+        ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
+        Remove-Item -Recurse -Force "$env:DELTA_ARCH\dl-src", "$env:DELTA_ARCH\dl-out" -ErrorAction SilentlyContinue
+        ./ci/gn_gen.ps1
+
+    - name: Build (stops cleanly at the deadline)
+      id: build
+      shell: pwsh
+      env:
+        STAGE_N: ${{ inputs.n }}
+        NINJA_JOBS: ${{ inputs.jobs }}
+        STAGE_MINUTES: ${{ inputs.stage_minutes }}
+      run: |
+        & $env:DELTA_PY ci/build_stage.py --stage $env:STAGE_N --jobs $env:NINJA_JOBS --stage-minutes $env:STAGE_MINUTES chrome mini_installer
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Pack build output
+      if: ${{ steps.build.outputs.finished == 'false' }}
+      shell: pwsh
+      run: ./ci/pack.ps1 -What out
+
+    - name: Upload build output
+      if: ${{ steps.build.outputs.finished == 'false' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: delta-out-${{ inputs.n }}
+        path: ${{ env.DELTA_ARCH }}\out.zip
+        retention-days: 5
+        compression-level: 0
+        overwrite: true
+        if-no-files-found: error
+
+    - name: Collect installer
+      id: collect
+      if: ${{ steps.build.outputs.finished == 'true' }}
+      shell: pwsh
+      run: ./ci/collect_installer.ps1
+
+    - name: Upload installer
+      if: ${{ steps.build.outputs.finished == 'true' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: delta-installer
+        path: ${{ steps.collect.outputs.release_dir }}
+        retention-days: 7
+        compression-level: 0
+        overwrite: true
+        if-no-files-found: error

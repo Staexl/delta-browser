@@ -1,0 +1,19 @@
+# Local scratch and tool output
+__pycache__/
+*.pyc
+*.log
+*.tmp
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Build products must never be committed (the build runs on the CI runner)
+/src/
+/out/
+/work/
+/release/
+*.zip
+*.7z
+*.exe
+*.msi

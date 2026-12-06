@@ -1,0 +1,21 @@
+name: Prepare runner
+description: Python, depot_tools, Visual Studio/SDK checks and disk clean-up for a Delta build job
+
+inputs:
+  python-version:
+    description: Python version
+    required: false
+    default: '3.12'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python ${{ inputs.python-version }}
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    # Runs after setup-python so that depot_tools lands first on PATH.
+    - name: Prepare the runner
+      shell: pwsh
+      run: ./ci/prepare.ps1

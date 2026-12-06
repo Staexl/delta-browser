@@ -1,0 +1,22 @@
+# Scripts, workflows and patches must stay LF so they behave the same on the
+# Windows runners and on any editor.
+* text=auto eol=lf
+*.ps1   text eol=lf
+*.py    text eol=lf
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.gn    text eol=lf
+*.gni   text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+*.patch text eol=lf
+*.diff  text eol=lf
+CHROMIUM_VERSION text eol=lf
+# Never touched by line-ending conversion.
+*.png   binary
+*.ico   binary
+*.icns  binary
+*.jpg   binary
+*.zip   binary
+*.7z    binary

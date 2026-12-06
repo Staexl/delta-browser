@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- 16 px version: the ring would be a smudge, so only tile, delta and packet. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0.5" x2="0" y2="15.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#245283"/>
+      <stop offset="1" stop-color="#081830"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3.5" fill="url(#tile)"/>
+  <path fill="#f2f7ff" fill-rule="evenodd" d="M8 2.6 13.4 12.4H2.6ZM8 6.9 5.9 10.6H10.1Z"/>
+  <circle cx="12.6" cy="12.6" r="1.9" fill="#081830"/>
+  <circle cx="12.6" cy="12.6" r="1.35" fill="#ecd3a4"/>
+</svg>

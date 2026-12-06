@@ -1,0 +1,596 @@
+name: Build Delta
+
+# Manual only. Actions -> Build Delta -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = fast pipeline test (sync, branding, build only what branding touched, restore test); build = full browser build and release"
+        type: choice
+        options:
+          - check
+          - build
+        default: check
+      runner:
+        description: Runner label for every job
+        type: string
+        default: windows-2025
+      jobs:
+        description: ninja -j value
+        type: string
+        default: "4"
+      stage_minutes:
+        description: Build deadline in minutes from the start of each job
+        type: string
+        default: "280"
+      then_build:
+        description: "check mode only: start a full build automatically when the check passes"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delta-build
+  cancel-in-progress: false
+
+env:
+  DELTA_WORK: C:\d
+
+jobs:
+  setup:
+    name: Stage 1 (sync, branding, build)
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished || 'false' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare
+        uses: ./.github/actions/prepare
+
+      - name: Install Pillow for the branding script
+        shell: pwsh
+        run: |
+          & $env:DELTA_PY -m pip install pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sync Chromium, apply branding, run hooks, gn gen
+        shell: pwsh
+        run: ./ci/sync_source.ps1
+
+      - name: Upload branding metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: delta-meta
+          path: |
+            C:\d\delta-changed-files.txt
+            C:\d\delta-branding.patch
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Pack source tree
+        shell: pwsh
+        run: ./ci/pack.ps1 -What src
+
+      - name: Upload source tree
+        uses: actions/upload-artifact@v7
+        with:
+          name: delta-src
+          path: ${{ env.DELTA_ARCH }}\src.zip
+          retention-days: 7
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Delete the source archive
+        shell: pwsh
+        run: Remove-Item -Force "$env:DELTA_ARCH\src.zip"
+
+      # ---- check mode -------------------------------------------------------
+      - name: Compute check targets
+        if: ${{ inputs.mode == 'check' }}
+        shell: pwsh
+        run: |
+          & $env:DELTA_PY ci/check_targets.py --src C:\d\src --build-dir C:\d\src\out\Delta `
+            --ninja C:\d\src\third_party\ninja\ninja.exe `
+            --changed C:\d\delta-changed-files.txt --output C:\d\check-targets.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload check targets
+        if: ${{ inputs.mode == 'check' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: delta-check-targets
+          path: C:\d\check-targets.txt
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Build the check targets
+        if: ${{ inputs.mode == 'check' }}
+        shell: pwsh
+        env:
+          NINJA_JOBS: ${{ inputs.jobs }}
+          STAGE_MINUTES: ${{ inputs.stage_minutes }}
+        run: |
+          & $env:DELTA_PY ci/build_stage.py --stage 1-check --jobs $env:NINJA_JOBS --stage-minutes $env:STAGE_MINUTES --targets-file C:\d\check-targets.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Pack build output (check)
+        if: ${{ inputs.mode == 'check' }}
+        shell: pwsh
+        run: ./ci/pack.ps1 -What out
+
+      - name: Upload build output (check)
+        if: ${{ inputs.mode == 'check' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: delta-out-1
+          path: ${{ env.DELTA_ARCH }}\out.zip
+          retention-days: 5
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+      # ---- build mode -------------------------------------------------------
+      - name: Build stage 1
+        id: stage
+        if: ${{ inputs.mode == 'build' }}
+        uses: ./.github/actions/stage
+        with:
+          n: '1'
+          restore: 'false'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  check-restore:
+    name: Check restore (fresh runner)
+    if: ${{ inputs.mode == 'check' }}
+    needs: setup
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare
+        uses: ./.github/actions/prepare
+
+      - name: Download source tree
+        uses: actions/download-artifact@v8
+        with:
+          name: delta-src
+          path: ${{ env.DELTA_ARCH }}\dl-src
+
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: delta-out-1
+          path: ${{ env.DELTA_ARCH }}\dl-out
+
+      - name: Download check targets
+        uses: actions/download-artifact@v8
+        with:
+          name: delta-check-targets
+          path: C:\d\meta
+
+      - name: Unpack, gn gen, dry-run the check targets
+        shell: pwsh
+        run: |
+          ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-src\src.zip" -Dest "$env:DELTA_WORK\src"
+          ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
+          Remove-Item -Recurse -Force "$env:DELTA_ARCH\dl-src", "$env:DELTA_ARCH\dl-out" -ErrorAction SilentlyContinue
+          ./ci/gn_gen.ps1
+          ./ci/check_restore.ps1 -TargetsFile C:\d\meta\check-targets.txt
+
+  # A workflow_dispatch sent with GITHUB_TOKEN does start a new run. The build
+  # run waits in the delta-build concurrency group until this check run ends.
+  start-build:
+    name: Start the full build (check passed)
+    if: ${{ inputs.mode == 'check' && inputs.then_build }}
+    needs: [setup, check-restore]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch mode=build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+          RUNNER: ${{ inputs.runner }}
+          JOBS: ${{ inputs.jobs }}
+          STAGE_MINUTES: ${{ inputs.stage_minutes }}
+        run: |
+          set -euo pipefail
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$REF" \
+            -f mode=build -f runner="$RUNNER" -f jobs="$JOBS" -f stage_minutes="$STAGE_MINUTES"
+          echo "Check passed: full build queued on $REF. It starts when this run ends." >> "$GITHUB_STEP_SUMMARY"
+
+  stage-2:
+    name: Stage 2
+    if: ${{ inputs.mode == 'build' && needs.setup.outputs.finished == 'false' }}
+    needs: setup
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 2
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '2'
+          prev: '1'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-3:
+    name: Stage 3
+    if: ${{ inputs.mode == 'build' && needs.stage-2.outputs.finished == 'false' }}
+    needs: stage-2
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 3
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '3'
+          prev: '2'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-4:
+    name: Stage 4
+    if: ${{ inputs.mode == 'build' && needs.stage-3.outputs.finished == 'false' }}
+    needs: stage-3
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 4
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '4'
+          prev: '3'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-5:
+    name: Stage 5
+    if: ${{ inputs.mode == 'build' && needs.stage-4.outputs.finished == 'false' }}
+    needs: stage-4
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 5
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '5'
+          prev: '4'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-6:
+    name: Stage 6
+    if: ${{ inputs.mode == 'build' && needs.stage-5.outputs.finished == 'false' }}
+    needs: stage-5
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 6
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '6'
+          prev: '5'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-7:
+    name: Stage 7
+    if: ${{ inputs.mode == 'build' && needs.stage-6.outputs.finished == 'false' }}
+    needs: stage-6
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 7
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '7'
+          prev: '6'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-8:
+    name: Stage 8
+    if: ${{ inputs.mode == 'build' && needs.stage-7.outputs.finished == 'false' }}
+    needs: stage-7
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 8
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '8'
+          prev: '7'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-9:
+    name: Stage 9
+    if: ${{ inputs.mode == 'build' && needs.stage-8.outputs.finished == 'false' }}
+    needs: stage-8
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 9
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '9'
+          prev: '8'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-10:
+    name: Stage 10
+    if: ${{ inputs.mode == 'build' && needs.stage-9.outputs.finished == 'false' }}
+    needs: stage-9
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 10
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '10'
+          prev: '9'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-11:
+    name: Stage 11
+    if: ${{ inputs.mode == 'build' && needs.stage-10.outputs.finished == 'false' }}
+    needs: stage-10
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 11
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '11'
+          prev: '10'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-12:
+    name: Stage 12
+    if: ${{ inputs.mode == 'build' && needs.stage-11.outputs.finished == 'false' }}
+    needs: stage-11
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 12
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '12'
+          prev: '11'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-13:
+    name: Stage 13
+    if: ${{ inputs.mode == 'build' && needs.stage-12.outputs.finished == 'false' }}
+    needs: stage-12
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 13
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '13'
+          prev: '12'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-14:
+    name: Stage 14
+    if: ${{ inputs.mode == 'build' && needs.stage-13.outputs.finished == 'false' }}
+    needs: stage-13
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 14
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '14'
+          prev: '13'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-15:
+    name: Stage 15
+    if: ${{ inputs.mode == 'build' && needs.stage-14.outputs.finished == 'false' }}
+    needs: stage-14
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 15
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '15'
+          prev: '14'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  stage-16:
+    name: Stage 16
+    if: ${{ inputs.mode == 'build' && needs.stage-15.outputs.finished == 'false' }}
+    needs: stage-15
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        uses: ./.github/actions/prepare
+      - name: Build stage 16
+        id: stage
+        uses: ./.github/actions/stage
+        with:
+          n: '16'
+          prev: '15'
+          restore: 'true'
+          jobs: ${{ inputs.jobs }}
+          stage_minutes: ${{ inputs.stage_minutes }}
+
+  incomplete:
+    name: Report an unfinished build
+    if: ${{ !cancelled() && inputs.mode == 'build' && needs.stage-16.outputs.finished == 'false' }}
+    needs: stage-16
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::The build did not finish within 16 stages. Run the workflow again with a larger -j or after checking the stage logs."
+          exit 1
+
+  release:
+    name: Publish the installer
+    if: ${{ !cancelled() && inputs.mode == 'build' && contains(needs.*.outputs.finished, 'true') }}
+    needs: [setup, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10, stage-11, stage-12, stage-13, stage-14, stage-15, stage-16]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download installer
+        uses: actions/download-artifact@v8
+        with:
+          name: delta-installer
+          path: installer
+
+      - name: Create the pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < CHROMIUM_VERSION)"
+          tag="v${version}-delta.${RUN_NUMBER}"
+          exe="installer/delta_installer_${version}_x64.exe"
+          test -f "$exe"
+          test -f installer/SHA256SUMS.txt
+          (cd installer && sha256sum -c SHA256SUMS.txt)
+          cat > notes.md <<NOTES
+          Delta Browser ${version}, build ${RUN_NUMBER}.
+
+          This is an unofficial, self-built Chromium fork. The installer is not code-signed, so Windows SmartScreen will warn when you run it. It does not auto-update: to update, install a newer build from a newer release.
+
+          Verify the download with SHA256SUMS.txt.
+          NOTES
+          gh release create "$tag" "$exe" installer/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SHA" \
+            --prerelease \
+            --title "Delta Browser ${version} (build ${RUN_NUMBER})" \
+            --notes-file notes.md

@@ -1,0 +1,34 @@
+{
+  "_comment": "Names and GUIDs consumed by apply_branding.py. Do not regenerate the GUIDs: they identify the installed product on user machines.",
+  "names": {
+    "company_fullname": "Delta",
+    "company_shortname": "Delta",
+    "product_fullname": "Delta Browser",
+    "product_shortname": "Delta",
+    "product_installer_fullname": "Delta Browser Installer",
+    "product_installer_shortname": "Delta Installer",
+    "copyright": "Copyright @LASTCHANGE_YEAR@ The Chromium Authors and the Delta contributors. All rights reserved.",
+    "ui_name": "Delta",
+    "install_product_path": "Delta",
+    "install_company_path": "",
+    "base_app_name": "Delta",
+    "base_app_id": "Delta",
+    "browser_prog_id_prefix": "DeltaHTM",
+    "browser_prog_id_description": "Delta HTML Document",
+    "pdf_prog_id_prefix": "DeltaPDF",
+    "pdf_prog_id_description": "Delta PDF Document",
+    "about_copyright_holders": "The Chromium Authors and the Delta contributors"
+  },
+  "guids": {
+    "toast_activator_clsid": "{931299BE-4E6A-46AA-8111-BA63C380D50F}",
+    "active_setup_guid": "{3611518F-FB91-4E60-B130-397F5A737BA0}"
+  },
+  "extensions": {
+    "preinstall": [
+      {
+        "name": "uBlock Origin Lite",
+        "id": "ddkjiahejlhfcafbddmgiahcphecmpfh"
+      }
+    ]
+  }
+}

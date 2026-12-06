@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Single-colour mark for monochrome/white slots: delta glyph and packet, no tile. -->
+  <path fill="#ffffff" fill-rule="evenodd" d="M490 150 871 822H109ZM490 418 324 712H656Z"/>
+  <circle cx="852" cy="500" r="74" fill="#ffffff"/>
+</svg>

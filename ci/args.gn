@@ -1,0 +1,37 @@
+# Delta: non-official, distributable, symbol-free x64 release build.
+# Verified against Chromium 159.0.8154.59 (see docs/CI.md section "GN args").
+
+target_cpu = "x64"
+
+# Release configuration. is_debug defaults to !is_official_build, so it must be
+# switched off explicitly; is_component_build then defaults to false as well.
+is_debug = false
+is_component_build = false
+is_official_build = false
+
+# No debug info anywhere: fastest compile and link, smallest tree.
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+# dcheck_always_on defaults to true for non-official Chromium builds.
+dcheck_always_on = false
+
+# No PGO, no ThinLTO (use_thin_lto is only on for official builds).
+chrome_pgo_phase = 0
+use_thin_lto = false
+
+# H.264/AAC/MP3 etc. (Chrome flavour of ffmpeg).
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+
+# Do not fail the build on new compiler warnings.
+treat_warnings_as_errors = false
+
+# Plain ninja (autoninja and Siso are not used by the pipeline).
+use_siso = false
+
+# Hides the "Google API keys are missing" infobar: the check is
+# google_apis::HasAPIKeyConfigured(), true for any value except the built-in
+# placeholder. This is not a real key; Google services stay unusable.
+google_api_key = "delta-no-google-api-key"
