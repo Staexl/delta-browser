@@ -17,7 +17,7 @@ if ([IO.Path]::GetFileName($Archive).EndsWith('.tar.gz', [StringComparison]::Ord
         Invoke-Native $script:SevenZ @('x', $Archive, ('-o' + $tempRoot), '-y', '-mmt=on', '-bsp0')
         $tar = Join-Path $tempRoot ([IO.Path]::GetFileNameWithoutExtension($Archive))
         if (-not (Test-Path $tar)) { throw "TAR payload not found after extracting $Archive" }
-        Invoke-Native $script:SevenZ @('x', $tar, ('-o' + $Dest), '-y', '-mmt=on', '-bsp0')
+        Invoke-Native $script:SevenZ @('x', $tar, ('-o' + $Dest), '-y', '-mmt=on', '-bsp0', '-snld20')
     } finally {
         Remove-Item -Recurse -Force $tempRoot -ErrorAction SilentlyContinue
     }
