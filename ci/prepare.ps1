@@ -146,7 +146,9 @@ function Get-DiskLine {
     return ('C: free {0}; D: free {1}' -f (Format-Size $c), $dtxt)
 }
 Write-Host (Get-DiskLine)
-$minFreeC = 110GB
+# The build tree lives on the work drive (D:, about 147-220 GB free). C: only
+# holds the archives and tools, so its clean-up stops at 40 GB free.
+$minFreeC = 40GB
 if ((Get-FreeBytes 'C') -lt $minFreeC) {
     # Large toolsets that a Chromium build never touches (see docs/CI.md).
     $victims = @(
@@ -180,13 +182,15 @@ if ((Get-FreeBytes 'C') -lt $minFreeC) {
     }
     Write-Host (Get-DiskLine)
 }
-if ((Get-FreeBytes 'C') -lt 80GB) {
-    Write-Host '::warning::C: has less than 80 GB free after clean-up; the build tree may not fit.'
+$workDrive = $script:Work.Substring(0, 1)
+$workFree = Get-FreeBytes $workDrive
+if ($workFree -lt 0) { throw "The work drive ${workDrive}: does not exist on this runner" }
+if ($workFree -lt 100GB) {
+    Write-Host "::warning::${workDrive}: has only $(Format-Size $workFree) free; a full build tree needs about 90 GB."
 }
 
-# Archive directory: D: when it has room, otherwise C:.
-$dFree = Get-FreeBytes 'D'
-if ($dFree -ge 45GB) { $archDir = 'D:\ar' } else { $archDir = 'C:\ar' }
+# Archive directory: C: when it has room (keeps archive I/O off the work drive), otherwise D:.
+if ((Get-FreeBytes 'C') -ge 30GB) { $archDir = 'C:\ar' } else { $archDir = 'D:\ar' }
 New-Item -ItemType Directory -Force $archDir | Out-Null
 New-Item -ItemType Directory -Force $script:Work | Out-Null
 Set-GhEnv 'DELTA_ARCH' $archDir

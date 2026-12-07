@@ -31,12 +31,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: delta-build
-  cancel-in-progress: false
-
 env:
-  DELTA_WORK: C:\d
+  DELTA_WORK: D:\d
 
 jobs:
   setup:
@@ -66,8 +62,8 @@ jobs:
         with:
           name: delta-meta
           path: |
-            C:\d\delta-changed-files.txt
-            C:\d\delta-branding.patch
+            D:\d\delta-changed-files.txt
+            D:\d\delta-branding.patch
           retention-days: 7
           overwrite: true
           if-no-files-found: error
@@ -95,9 +91,9 @@ jobs:
         if: ${{ inputs.mode == 'check' }}
         shell: pwsh
         run: |
-          & $env:DELTA_PY ci/check_targets.py --src C:\d\src --build-dir C:\d\src\out\Delta `
-            --ninja C:\d\src\third_party\ninja\ninja.exe `
-            --changed C:\d\delta-changed-files.txt --output C:\d\check-targets.txt
+          & $env:DELTA_PY ci/check_targets.py --src D:\d\src --build-dir D:\d\src\out\Delta `
+            --ninja D:\d\src\third_party\ninja\ninja.exe `
+            --changed D:\d\delta-changed-files.txt --output D:\d\check-targets.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload check targets
@@ -105,7 +101,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: delta-check-targets
-          path: C:\d\check-targets.txt
+          path: D:\d\check-targets.txt
           retention-days: 7
           overwrite: true
           if-no-files-found: error
@@ -117,7 +113,7 @@ jobs:
           NINJA_JOBS: ${{ inputs.jobs }}
           STAGE_MINUTES: ${{ inputs.stage_minutes }}
         run: |
-          & $env:DELTA_PY ci/build_stage.py --stage 1-check --jobs $env:NINJA_JOBS --stage-minutes $env:STAGE_MINUTES --targets-file C:\d\check-targets.txt
+          & $env:DELTA_PY ci/build_stage.py --stage 1-check --jobs $env:NINJA_JOBS --stage-minutes $env:STAGE_MINUTES --targets-file D:\d\check-targets.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Pack build output (check)
@@ -175,7 +171,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: delta-check-targets
-          path: C:\d\meta
+          path: D:\d\meta
 
       - name: Unpack, gn gen, dry-run the check targets
         shell: pwsh
@@ -184,10 +180,9 @@ jobs:
           ./ci/unpack.ps1 -Archive "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
           Remove-Item -Recurse -Force "$env:DELTA_ARCH\dl-src", "$env:DELTA_ARCH\dl-out" -ErrorAction SilentlyContinue
           ./ci/gn_gen.ps1
-          ./ci/check_restore.ps1 -TargetsFile C:\d\meta\check-targets.txt
+          ./ci/check_restore.ps1 -TargetsFile D:\d\meta\check-targets.txt
 
-  # A workflow_dispatch sent with GITHUB_TOKEN does start a new run. The build
-  # run waits in the delta-build concurrency group until this check run ends.
+  # A workflow_dispatch sent with GITHUB_TOKEN does start a new run.
   start-build:
     name: Start the full build (check passed)
     if: ${{ inputs.mode == 'check' && inputs.then_build }}
@@ -209,7 +204,7 @@ jobs:
           set -euo pipefail
           gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$REF" \
             -f mode=build -f runner="$RUNNER" -f jobs="$JOBS" -f stage_minutes="$STAGE_MINUTES"
-          echo "Check passed: full build queued on $REF. It starts when this run ends." >> "$GITHUB_STEP_SUMMARY"
+          echo "Check passed: full build started on $REF." >> "$GITHUB_STEP_SUMMARY"
 
   stage-2:
     name: Stage 2

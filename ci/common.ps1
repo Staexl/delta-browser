@@ -11,7 +11,7 @@ function Get-EnvOr([string]$Name, [string]$Default) {
     return $v
 }
 
-$script:Work    = Get-EnvOr 'DELTA_WORK' 'C:\d'
+$script:Work    = Get-EnvOr 'DELTA_WORK' 'D:\d'
 $script:Src     = Join-Path $script:Work 'src'
 $script:Out     = Join-Path $script:Src 'out\Delta'
 $script:Arch    = Get-EnvOr 'DELTA_ARCH' 'C:\ar'

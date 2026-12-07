@@ -114,7 +114,8 @@ class Reader(threading.Thread):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--stage', default='?', help='stage number, for the summary only')
-    ap.add_argument('--build-dir', default=os.environ.get('DELTA_OUT') or r'C:\d\src\out\Delta')
+    ap.add_argument('--build-dir', default=os.environ.get('DELTA_OUT') or
+                    os.path.join(os.environ.get('DELTA_WORK') or r'D:\d', 'src', 'out', 'Delta'))
     ap.add_argument('--ninja', default=None, help='path of ninja.exe (default: src\\third_party\\ninja\\ninja.exe)')
     ap.add_argument('--jobs', default='4')
     ap.add_argument('--stage-minutes', type=float, default=280.0)
@@ -147,7 +148,7 @@ def main():
             targets = ['chrome', 'mini_installer']
         ninja = a.ninja
         if not ninja:
-            work = os.environ.get('DELTA_WORK') or r'C:\d'
+            work = os.environ.get('DELTA_WORK') or r'D:\d'
             ninja = os.path.join(work, 'src', 'third_party', 'ninja', 'ninja.exe')
         cmd = [ninja, '-C', a.build_dir, '-j', str(a.jobs)] + targets
 

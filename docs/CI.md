@@ -13,23 +13,23 @@ Every job starts with `actions/checkout` and the composite action `.github/actio
 ### Prepare (`ci/prepare.ps1`, every job)
 1. `actions/setup-python@v7` (3.12).
 2. LongPathsEnabled, the global git config (`core.autocrlf false`, `core.filemode false`, `core.preloadindex true`, `core.fscache true`, `core.longpaths true`, `branch.autosetuprebase always`) and a CI commit identity.
-3. Defender: realtime scanning off, and exclusions for `C:\d`, the archive dirs and depot_tools (each in try/catch).
-4. depot_tools: `git clone --depth 1` to `C:\depot_tools`, added to PATH after setup-python so it comes first. One `gclient --version` run bootstraps its bundled python, cipd and vpython while self-update is still on. After that `DEPOT_TOOLS_UPDATE=0`, `DEPOT_TOOLS_WIN_TOOLCHAIN=0`, `PYTHONDONTWRITEBYTECODE=1` go to `GITHUB_ENV`.
+3. Defender: realtime scanning off, and exclusions for `D:\d`, the archive dirs and depot_tools (each in try/catch).
+4. depot_tools: `git clone --depth 1` to `D:\depot_tools`, added to PATH after setup-python so it comes first. One `gclient --version` run bootstraps its bundled python, cipd and vpython while self-update is still on. After that `DEPOT_TOOLS_UPDATE=0`, `DEPOT_TOOLS_WIN_TOOLCHAIN=0`, `PYTHONDONTWRITEBYTECODE=1` go to `GITHUB_ENV`.
 5. Visual Studio: found with `vswhere -latest -prerelease`; the path is exported as `vs2026_install` (or `vs2022_install` on an older image). ATL/MFC presence is checked.
 6. Windows SDK 10.0.28000.0 plus the debuggers is installed if either is missing (features `DesktopCPPx64 DesktopCPPx86 WindowsDesktopDebuggers UWPCPP`).
 7. 7-Zip is located. The versions of VS, MSVC, SDKs, python, git and 7z, and free space on C: and D:, go to the log and the job summary.
-8. If C: has less than 110 GB free, the big unused toolsets are deleted until it has (list in section 5).
+8. The build tree lives on D: (the first check run measured C: 27 GB free and D: 147-220 GB free). If C: has less than 40 GB free, the big unused toolsets are deleted until it has (list in section 5); C: then holds the archives (`C:r`) when it has 30 GB free, otherwise they go to `D:r`.
 9. Archive directory: `D:\ar` if D: has at least 45 GB free, otherwise `C:\ar`. It is exported as `DELTA_ARCH`. `JOB_START` (epoch seconds), `DELTA_PY` (setup-python's interpreter) and `DELTA_7Z` are exported too.
 
 ### Stage 1 (job `setup`)
 1. `pip install pillow` into setup-python's interpreter.
 2. `ci/sync_source.ps1`:
-   - `git init C:\d\src`, `git fetch --depth 1` of the tag, `git checkout -b delta refs/tags/<v>`.
+   - `git init D:\d\src`, `git fetch --depth 1` of the tag, `git checkout -b delta refs/tags/<v>`.
    - `.gclient` (solution `src`, `managed False`, `custom_vars {"checkout_pgo_profiles": False}`, `target_os ["win"]`).
    - `gclient sync --nohooks --no-history`.
-   - `branding\apply_branding.py --src C:\d\src`, then `git add -A`, commit "Delta branding", `delta-changed-files.txt` (`git diff --name-only HEAD~1`) and `delta-branding.patch` (`git format-patch -1`). The step fails if branding changed nothing.
+   - `branding\apply_branding.py --src D:\d\src`, then `git add -A`, commit "Delta branding", `delta-changed-files.txt` (`git diff --name-only HEAD~1`) and `delta-branding.patch` (`git format-patch -1`). The step fails if branding changed nothing.
    - `gclient runhooks`.
-   - Every `.git` directory (and gitlink file) under `C:\d\src` is deleted. The tree must not depend on `.git`, because later stages restore it from a zip without it, and some GN actions take `.git` files as inputs only when they exist at `gn gen` time.
+   - Every `.git` directory (and gitlink file) under `D:\d\src` is deleted. The tree must not depend on `.git`, because later stages restore it from a zip without it, and some GN actions take `.git` files as inputs only when they exist at `gn gen` time.
    - `ci/gn_gen.ps1`: writes `out\Delta\args.gn` from `ci/args.gn` (only when its content differs) and runs `gn gen`.
 3. `delta-meta` artifact (changed files and patch, 7 days).
 4. `ci/pack.ps1 -What src` and `delta-src` artifact (7 days). It is uploaded before building. Later stages upload only `out\`.
@@ -116,8 +116,8 @@ See the file itself; it is quoted in the hand-over report and in the README. Dev
 ## 4. Disk and time budget (estimates, to be replaced by the first check run)
 | Item | Estimate |
 | --- | --- |
-| `C:\d\src` after sync and hooks, `.git` removed | 25 to 30 GB |
-| `C:\d\src\out\Delta` after a full build | 15 to 25 GB |
+| `D:\d\src` after sync and hooks, `.git` removed | 25 to 30 GB |
+| `D:\d\src\out\Delta` after a full build | 15 to 25 GB |
 | `src.tar.gz` (PAX TAR + gzip level 1) | Measure on the first run |
 | `out.zip` | 6 to 10 GB |
 | Peak on C: (src + out + archive if D: is too small) | Re-estimate after measuring `src.tar.gz`; previous ZIP estimate was about 75 GB |
@@ -138,7 +138,7 @@ Stage timeline with the defaults: ninja deadline 280 min after job start, up to 
 
 Public-repo artifact storage is not clearly documented (the ungoogled reference passes 15.6 GB artifacts). The first run tells whether it is accepted.
 
-## 5. Disk clean-up (only when C: has less than 110 GB free)
+## 5. Disk clean-up (only when C: has less than 40 GB free)
 Deleted in this order until enough is free; none of these is used by a Chromium build:
 - `C:\Android`, `C:\Program Files\Android`, `C:\Program Files (x86)\Android`: Android SDK/NDK, the biggest single item.
 - `C:\Program Files\PostgreSQL`, `C:\Program Files\MongoDB`, `C:\Program Files\Microsoft SQL Server`: database servers.
