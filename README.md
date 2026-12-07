@@ -1,6 +1,6 @@
 # Delta Browser
 
-Delta is a rebranded build of Chromium for Windows x64. It is a normal everyday browser: Chrome Web Store extensions, VPN extensions and ad blockers work. Delta's name, icon and look are compiled in; everything else is upstream Chromium.
+Delta is a rebranded build of Chromium for Windows x64. It is a normal everyday browser: Chrome Web Store extensions, VPN extensions and ad blockers work. New profiles come with uBlock Origin Lite (ad blocker) and Proton VPN (free VPN; sign in with a free Proton account) preinstalled; both can be removed. Delta's name, icon and look are compiled in; everything else is upstream Chromium.
 
 It is unofficial and built by this repository's GitHub Actions workflow. The installer is not code-signed (Windows SmartScreen will warn) and Delta does not auto-update.
 
