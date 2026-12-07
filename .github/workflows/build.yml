@@ -80,7 +80,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: delta-src
-          path: ${{ env.DELTA_ARCH }}\src.zip
+          path: ${{ env.DELTA_ARCH }}\src.tar.gz
           retention-days: 7
           compression-level: 0
           overwrite: true
@@ -88,7 +88,7 @@ jobs:
 
       - name: Delete the source archive
         shell: pwsh
-        run: Remove-Item -Force "$env:DELTA_ARCH\src.zip"
+        run: Remove-Item -Force "$env:DELTA_ARCH\src.tar.gz"
 
       # ---- check mode -------------------------------------------------------
       - name: Compute check targets
@@ -180,8 +180,8 @@ jobs:
       - name: Unpack, gn gen, dry-run the check targets
         shell: pwsh
         run: |
-          ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-src\src.zip" -Dest "$env:DELTA_WORK\src"
-          ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
+          ./ci/unpack.ps1 -Archive "$env:DELTA_ARCH\dl-src\src.tar.gz" -Dest "$env:DELTA_WORK\src"
+          ./ci/unpack.ps1 -Archive "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
           Remove-Item -Recurse -Force "$env:DELTA_ARCH\dl-src", "$env:DELTA_ARCH\dl-out" -ErrorAction SilentlyContinue
           ./ci/gn_gen.ps1
           ./ci/check_restore.ps1 -TargetsFile C:\d\meta\check-targets.txt

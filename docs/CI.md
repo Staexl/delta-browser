@@ -47,10 +47,10 @@ If the process has no console, `GenerateConsoleCtrlEvent` fails; the script then
 For each file in `delta-changed-files.txt` with a build-input extension (`.cc .cpp .c .mm .rc .grd .grdp .xtb .png .ico .json .svg .pak .xml .py`) the target is `<path relative to out\Delta>^`. `ninja -t query` is run on the whole list; every "unknown target" is dropped and the query repeated, so only files ninja knows are built. `chrome_elf` is always built; `chrome/app:generated_resources` and `chrome/app:chrome_dll_resources` are added when they exist. The list goes to the job summary.
 
 ### Restore check (`check-restore`, check mode)
-On a fresh runner: prepare, download and unpack `delta-src` and `delta-out-1`, `gn gen`, then `ninja -n <targets>` must print `no work to do`. Otherwise it prints `-d explain` output and fails. This proves that timestamps and paths survive the zip round trip.
+On a fresh runner: prepare, download and unpack `delta-src` and `delta-out-1`, `gn gen`, then `ninja -n <targets>` must print `no work to do`. Otherwise it prints `-d explain` output and fails. This checks that timestamps and the build inputs survive the TAR/ZIP round trip. The source pack and unpack steps must also finish without 7-Zip warnings so symlink entries are not silently lost.
 
 ### Pack and unpack
-`7z a -tzip -mx=1 -mmt=on -mtc=on -mcu=on`: NTFS timestamps are stored, so mtimes survive exactly. The `src` archive lists the top-level entries of `src` except `out` in a list file (no exclude-pattern ambiguity). The `out` archive is the whole `out\Delta`, including `.ninja_log`, `.ninja_deps` and hidden files. Archives are uploaded with `compression-level: 0` (they are already compressed) and deleted after use.
+The `src` archive is a gzip-compressed PAX TAR. `7z a -ttar -snl -mm=pax -mtp=3` stores symbolic links as links and keeps high-precision modification times. The source pack lists the top-level entries of `src` except `out` in a list file (no exclude-pattern ambiguity). `unpack.ps1` expands the gzip and TAR layers before removing the downloaded archive. The `out` archive remains a ZIP made with `-mtc=on` and contains the whole `out\Delta`, including `.ninja_log`, `.ninja_deps` and hidden files. Artifacts use `compression-level: 0` because both archives are already compressed. The restore check must confirm Ninja still reports `no work to do`.
 
 ### Release (job `release`, build mode)
 Runs when any stage finished (`contains(needs.*.outputs.finished, 'true')`) and the run was not cancelled. It downloads `delta-installer` and creates a pre-release `v<version>-delta.<run_number>` titled "Delta Browser <version> (build <run_number>)" with `delta_installer_<version>_x64.exe` and `SHA256SUMS.txt`. The notes say the build is unofficial, self-built, unsigned and does not auto-update. A job `incomplete` fails the run when stage 16 ends without a finished build.
@@ -118,10 +118,10 @@ See the file itself; it is quoted in the hand-over report and in the README. Dev
 | --- | --- |
 | `C:\d\src` after sync and hooks, `.git` removed | 25 to 30 GB |
 | `C:\d\src\out\Delta` after a full build | 15 to 25 GB |
-| `src.zip` (deflate level 1) | 8 to 12 GB |
+| `src.tar.gz` (PAX TAR + gzip level 1) | Measure on the first run |
 | `out.zip` | 6 to 10 GB |
-| Peak on C: (src + out + archive if D: is too small) | about 75 GB; the 110 GB threshold leaves margin |
-| Artifact storage per full run | `delta-src` 10 GB + up to 5 `delta-out-n` of 6 to 10 GB each + installer |
+| Peak on C: (src + out + archive if D: is too small) | Re-estimate after measuring `src.tar.gz`; previous ZIP estimate was about 75 GB |
+| Artifact storage per full run | `delta-src` size to measure + up to 5 `delta-out-n` of 6 to 10 GB each + installer |
 
 | Phase | Estimate on 4 vCPU |
 | --- | --- |
@@ -172,10 +172,10 @@ Check build
 - [ ] A real compile edge speed (edges per minute at `-j 4`), to refine the estimate of the number of stages.
 
 Round trip
-- [ ] Sizes and times of `src.zip` and `out.zip` and their upload and download.
+- [ ] Size and timings of `src.tar.gz` and `out.zip` and their upload and download.
 - [ ] Artifact storage accepted at that size on a public repo; no per-file size error.
 - [ ] 7z list-file packing of `src` (names starting with `.` such as `.gn`, `.clang-format`) works; `out` archive contains `.ninja_log` and `.ninja_deps`.
-- [ ] `check-restore`: `ninja -n` says "no work to do" (the `-d explain` output is empty). If it fails: timestamps, python path or `args.gn` differences.
+- [ ] `check-restore`: `ninja -n` says "no work to do" (the `-d explain` output is empty); source extraction recreates the formerly failing `.bin` symlink entries.
 - [ ] `${{ env.DELTA_ARCH }}` is visible in the `with:` paths of the download steps (composite and top-level).
 
 Not exercised by check mode (first build run must watch)
@@ -208,4 +208,4 @@ Other cases tried the same way:
 The AttachConsole fallback was not triggered locally (the direct call worked), so it is untested.
 
 ## 8. Reference
-Pattern taken from ungoogled-software/ungoogled-chromium-windows: `.github/workflows/reusable-build.yml` (chained jobs), `.github/actions/prepare/action.yml` (SDK install) and `.github/actions/stage` (7z zip with `-mtc=on`, upload-artifact with compression 0) and its `build.py` (CTRL_BREAK on timeout). Differences: plain ninja directly instead of their `build.py`, `src` archived once and not per stage, the zip is made by 7-Zip in a script rather than in a Node action, and `.git` is removed.
+Pattern taken from ungoogled-software/ungoogled-chromium-windows: `.github/workflows/reusable-build.yml` (chained jobs), `.github/actions/prepare/action.yml` (SDK install) and `.github/actions/stage` (7z zip with `-mtc=on`, upload-artifact with compression 0) and its `build.py` (CTRL_BREAK on timeout). Differences: plain ninja directly instead of their `build.py`, `src` archived once and not per stage, source and output archives are made by 7-Zip in scripts rather than in a Node action, source is a symlink-preserving PAX TAR, and `.git` is removed.

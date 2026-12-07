@@ -46,8 +46,8 @@ runs:
       if: ${{ inputs.restore == 'true' }}
       shell: pwsh
       run: |
-        ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-src\src.zip" -Dest "$env:DELTA_WORK\src"
-        ./ci/unpack.ps1 -Zip "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
+        ./ci/unpack.ps1 -Archive "$env:DELTA_ARCH\dl-src\src.tar.gz" -Dest "$env:DELTA_WORK\src"
+        ./ci/unpack.ps1 -Archive "$env:DELTA_ARCH\dl-out\out.zip" -Dest "$env:DELTA_WORK\src\out"
         Remove-Item -Recurse -Force "$env:DELTA_ARCH\dl-src", "$env:DELTA_ARCH\dl-out" -ErrorAction SilentlyContinue
         ./ci/gn_gen.ps1
 
