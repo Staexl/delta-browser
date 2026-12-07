@@ -17,6 +17,7 @@ Steps:
   3. icons / logos (Pillow)
   4. install modes (chrome/install_static/chromium_install_modes.h)
   5. uBlock Origin Lite preinstall (chrome/browser/extensions/preinstalled_extensions.cc)
+  6. built-in Delta extensions (apply_extensions.py)
 
 Works on Python 3.9+ (Pillow needed for step 3 only).
 """
@@ -98,6 +99,7 @@ class Tree(object):
         for rel in sorted(self.pending):
             print("changed: %s%s" % (rel, "  (dry run)" if self.dry_run else ""))
             if not self.dry_run:
+                os.makedirs(os.path.dirname(self.path(rel)), exist_ok=True)
                 with open(self.path(rel), "wb") as f:
                     f.write(self.pending[rel])
         return len(self.pending)
@@ -913,12 +915,25 @@ def step_icons(tree, assets):
 
 
 # ---------------------------------------------------------------------------
+# 6. built-in extensions
+# ---------------------------------------------------------------------------
+def step_extensions(tree, cfg, ext_dir):
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import apply_extensions
+    apply_extensions.apply(sys.modules[__name__], tree, ext_dir,
+                           [e["id"] for e in cfg["extensions"]["preinstall"]])
+
+
+# ---------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Apply Delta branding to a Chromium 159.0.8154.59 tree.")
     ap.add_argument("--src", required=True, help="Chromium src directory")
     ap.add_argument("--assets", default=os.path.join(HERE, "icons"), help="artwork dir (default: icons/ next to script)")
     ap.add_argument("--config", default=os.path.join(HERE, "delta.json"), help="names/GUIDs (default: delta.json next to script)")
     ap.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+    ap.add_argument("--extensions", default=os.path.normpath(os.path.join(HERE, "..", "extensions")),
+                    help="folder with hub/ pdf/ vault/ keys.json (default: ../extensions)")
     ap.add_argument("--dump-messages", default=None, help="write the list of changed English messages as JSON")
     args = ap.parse_args(argv)
 
@@ -932,6 +947,7 @@ def main(argv=None):
         step_strings(tree, cfg, args.dump_messages)
         step_install_modes(tree, cfg)
         step_preinstall(tree, cfg)
+        step_extensions(tree, cfg, args.extensions)
         step_icons(tree, args.assets)
         n = tree.commit()
         print("done: %d file(s) %s" % (n, "would change" if args.dry_run else "changed"))

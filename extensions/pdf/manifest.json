@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Delta PDF",
+  "version": "1.0.0",
+  "description": "Merge PDFs, reorder and delete pages, and erase image areas. Files never leave your device.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjJqMkE1mXbCSGMNCXTxIrFflxCoVg6eLvM9cEu8USkbR9LD4rdOQhx3rySUj5tY74c1iYAF1Dn6JlqfE6DVqDK7D4jX4soL7G7cRPrCCgQ2FYjZf2Y4KZ5XpTQ4ezVtKNQbHbHoy+zY4vshYYXyzLZCXuSlsf6OCGKrbQovipX5aQ0kz4zBeJVrYzH9pFSnxLHnr7AW2V55IwZ2pBkiJGc7vnZtnNsVgZAIO6PGB0hEP54q50It40dBumgEAQ9wBT/ook60Jx+ZjQA9IV/Fi1qr64o9tigwFGl2AxceVwv5SlLcoRuBdKTUqOpWgGTZcfpb7WXRNV8L32YxidoPV3wIDAQAB",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

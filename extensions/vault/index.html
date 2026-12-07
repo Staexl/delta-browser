@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delta Vault</title>
+  <meta name="description" content="A local, encrypted password manager. AES-256-GCM, PBKDF2-SHA256, data stays on this device." />
+  <link rel="icon" href="icons/32.png" type="image/png" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- ===== SCREEN: SETUP ===== -->
+<div class="screen hidden" id="screen-setup">
+  <div class="auth-card wide">
+    <div class="auth-logo">
+      <img src="icons/128.png" alt="Delta Vault" width="72" height="72" />
+    </div>
+    <div class="auth-title" id="setup-title">Create Your Vault</div>
+    <div class="auth-subtitle" id="setup-subtitle">Choose a strong master password. It is the only key to your vault, so keep it safe.</div>
+    <div id="setup-error" class="auth-error hidden"><i class="fa-solid fa-circle-exclamation"></i><span id="setup-error-msg"></span></div>
+    
+    <!-- PHASE 1: PASSWORD -->
+    <div id="setup-phase-password" class="flex flex-col gap-3">
+      <div id="setup-crypto-warning" class="crypto-warning hidden">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <div>
+          <strong>Cryptography unavailable</strong>
+          <p>The Web Cryptography API is not available in this browser context, so the vault cannot be created here.</p>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>Master Password</label>
+        <div class="input-wrap has-icon">
+          <i class="icon fa-solid fa-lock"></i>
+          <input type="password" id="setup-pw" placeholder="At least 12 characters" autocomplete="new-password" />
+          <div class="input-action"><button class="btn-icon" data-action="toggleVis" data-arg="setup-pw" title="Show/Hide"><i class="fa-regular fa-eye"></i></button></div>
+        </div>
+        <div class="strength-bar"><div class="strength-bar-fill" id="setup-strength-bar"></div></div>
+        <div class="strength-label text-muted" id="setup-strength-label">Enter a password to see its strength</div>
+        <div class="pw-hint">Use 12 or more characters and reach <strong>Good</strong> or better. <button type="button" class="link-btn" data-action="suggestPassphrase" data-arg="setup-pw,setup-pw2,setup-strength-bar,setup-strength-label">Suggest a passphrase</button></div>
+      </div>
+      <div class="input-group">
+        <label>Confirm Master Password</label>
+        <div class="input-wrap has-icon">
+          <i class="icon fa-solid fa-lock"></i>
+          <input type="password" id="setup-pw2" placeholder="Confirm your master password" autocomplete="new-password" />
+        </div>
+      </div>
+      <button class="btn btn-primary btn-lg w-full mt-2" id="setup-btn" data-action="setupVaultPassword">
+        <i class="fa-solid fa-shield-halved"></i> Create Vault
+      </button>
+      <div class="or-rule"><span>or</span></div>
+      <button class="btn btn-outline btn-lg w-full" id="setup-restore-btn" data-action="importVaultFile">
+        <i class="fa-solid fa-file-import"></i> Load Existing Vault (.svault)
+      </button>
+    </div>
+
+    <!-- PHASE 2: RECOVERY PHRASE -->
+    <div id="setup-phase-recovery" class="flex flex-col gap-3 hidden">
+      <p class="text-sm text-muted mb-1" style="line-height: 1.5; text-align: center;">This Recovery Phrase can unlock your vault if you ever forget your master password. <strong>Write it down and keep it safe.</strong> It cannot be recovered or shown again.</p>
+      
+      <div id="setup-recovery-box" class="gen-output phrase-box">
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-ghost btn-sm" style="flex:1" data-action="copySetupRecoveryPhrase"><i class="fa-solid fa-copy"></i> Copy Phrase</button>
+        <button class="btn btn-ghost btn-sm" style="flex:1" data-action="downloadSetupRecoveryPhrase"><i class="fa-solid fa-download"></i> Download</button>
+      </div>
+
+      <div class="divider" style="margin: 12px 0;"></div>
+
+      <label class="gen-option confirm-option">
+        <input type="checkbox" id="setup-recovery-confirm" data-on-change="onSetupConfirmCheck" style="width: 15px; height: 15px;" />
+        <span>I have written down or downloaded my recovery phrase.</span>
+      </label>
+
+      <button class="btn btn-primary btn-lg w-full mt-2" id="setup-enter-btn" data-action="finalizeSetup" disabled>
+        <i class="fa-solid fa-arrow-right-to-bracket"></i> Enter Vault
+      </button>
+    </div>
+
+    <div class="auth-note" id="setup-note">
+      <i class="fa-solid fa-circle-info"></i>
+      AES-256-GCM encryption, with a key derived by PBKDF2-SHA256 (600,000 iterations). Your data stays on this device.
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN: LOGIN ===== -->
+<div class="screen hidden" id="screen-login">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <img src="icons/128.png" alt="Delta Vault" width="72" height="72" />
+    </div>
+    <div class="auth-title">Welcome Back</div>
+    <div class="auth-subtitle">Enter your master password to unlock your vault.</div>
+    <div id="login-error" class="auth-error hidden"><i class="fa-solid fa-circle-exclamation"></i><span id="login-error-msg"></span></div>
+    <div id="login-crypto-warning" class="crypto-warning hidden">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <div>
+        <strong>Cryptography unavailable</strong>
+        <p>The Web Cryptography API is not available in this browser context.</p>
+      </div>
+    </div>
+    <div class="flex flex-col gap-3">
+      <div class="input-group">
+        <label>Master Password</label>
+        <div class="input-wrap has-icon">
+          <i class="icon fa-solid fa-lock"></i>
+          <input type="password" id="login-pw" placeholder="Enter your master password" autocomplete="current-password" />
+          <div class="input-action"><button class="btn-icon" data-action="toggleVis" data-arg="login-pw" title="Show/Hide"><i class="fa-regular fa-eye"></i></button></div>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-lg w-full mt-1" id="login-btn" data-action="unlockVault">
+        <i class="fa-solid fa-unlock"></i> Unlock Vault
+      </button>
+    </div>
+    <div class="auth-note">
+      <i class="fa-solid fa-shield"></i>
+      Your vault is stored encrypted on this device.
+      <div class="auth-links">
+        <button type="button" class="link-btn" data-action="showRecoveryScreen">Recover Vault</button>
+        <span class="sep" aria-hidden="true">|</span>
+        <button type="button" class="link-btn" data-action="importVaultFile">Load File</button>
+        <span class="sep" aria-hidden="true">|</span>
+        <button type="button" class="link-btn danger" data-action="confirmResetVault">Reset Vault</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN: RECOVERY ===== -->
+<div class="screen hidden" id="screen-recovery">
+  <div class="auth-card wide">
+    <div class="auth-logo">
+      <img src="icons/128.png" alt="Delta Vault" width="72" height="72" />
+    </div>
+    <div class="auth-title">Recover Your Vault</div>
+    <div class="auth-subtitle">Enter your 16-word Recovery Phrase to unlock your vault.</div>
+    <div id="recovery-error" class="auth-error hidden"><i class="fa-solid fa-circle-exclamation"></i><span id="recovery-error-msg"></span></div>
+    
+    <div class="flex flex-col gap-3">
+      <div class="input-group">
+        <label>16-Word Recovery Phrase</label>
+        <textarea id="recovery-phrase-input" placeholder="e.g. about above across act active actor add address adopt adult advice advise affect after again against" style="text-transform: lowercase; font-family: monospace; font-size: 0.85rem; min-height: 90px; line-height: 1.6; padding: 12px;"></textarea>
+      </div>
+      <button class="btn btn-primary btn-lg w-full mt-2" data-action="recoverVault">
+        <i class="fa-solid fa-key"></i> Decrypt & Recover
+      </button>
+      <button class="btn btn-ghost btn-lg w-full" data-action="cancelRecovery">
+        Cancel
+      </button>
+    </div>
+    
+    <div class="auth-note">
+      <i class="fa-solid fa-circle-info"></i>
+      Once successfully decrypted, you will be prompted to set a new Master Password.
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN: RESET MASTER PASSWORD ===== -->
+<div class="screen hidden" id="screen-reset-password">
+  <div class="auth-card wide">
+    <div class="auth-logo">
+      <img src="icons/128.png" alt="Delta Vault" width="72" height="72" />
+    </div>
+    <div class="auth-title">Reset Master Password</div>
+    <div class="auth-subtitle">Set a new Master Password for your vault. Your recovery phrase will remain the same.</div>
+    <div id="reset-error" class="auth-error hidden"><i class="fa-solid fa-circle-exclamation"></i><span id="reset-error-msg"></span></div>
+    <div class="flex flex-col gap-3">
+      <div class="input-group">
+        <label>New Master Password</label>
+        <div class="input-wrap has-icon">
+          <i class="icon fa-solid fa-lock"></i>
+          <input type="password" id="reset-pw" placeholder="At least 12 characters" autocomplete="new-password" />
+          <div class="input-action"><button class="btn-icon" data-action="toggleVis" data-arg="reset-pw" title="Show/Hide"><i class="fa-regular fa-eye"></i></button></div>
+        </div>
+        <div class="strength-bar"><div class="strength-bar-fill" id="reset-strength-bar"></div></div>
+        <div class="strength-label text-muted" id="reset-strength-label">Enter a password to see its strength</div>
+        <div class="pw-hint">Use 12 or more characters and reach <strong>Good</strong> or better. <button type="button" class="link-btn" data-action="suggestPassphrase" data-arg="reset-pw,reset-pw2,reset-strength-bar,reset-strength-label">Suggest a passphrase</button></div>
+      </div>
+      <div class="input-group">
+        <label>Confirm New Password</label>
+        <div class="input-wrap has-icon">
+          <i class="icon fa-solid fa-lock"></i>
+          <input type="password" id="reset-pw2" placeholder="Confirm new password" autocomplete="new-password" />
+        </div>
+      </div>
+      <button class="btn btn-primary btn-lg w-full mt-2" data-action="saveResetPassword">
+        <i class="fa-solid fa-key"></i> Save & Open Vault
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN: APP ===== -->
+<div id="screen-app" class="hidden">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <img src="icons/128.png" alt="" width="40" height="40" />
+      <div class="sidebar-logo-text">Delta <b>Vault</b></div>
+    </div>
+    <nav class="nav-section">
+      <div class="nav-section-label">Menu</div>
+      <div class="nav-item active" data-view="dashboard" data-action="switchView" data-arg="dashboard" role="button" tabindex="0">
+        <i class="nav-icon fa-solid fa-chart-pie"></i> Dashboard
+        </div>
+      <div class="nav-item" data-view="vault" data-action="switchView" data-arg="vault" role="button" tabindex="0">
+        <i class="nav-icon fa-solid fa-vault"></i> All Passwords
+        <span class="nav-badge" id="nav-count">0</span>
+      </div>
+      <div class="nav-item" data-view="favorites" data-action="switchView" data-arg="favorites" role="button" tabindex="0">
+        <i class="nav-icon fa-solid fa-star"></i> Favorites
+      </div>
+      <div class="nav-section-label" style="margin-top:12px">Tools</div>
+      <div class="nav-item" data-view="generator" data-action="switchView" data-arg="generator" role="button" tabindex="0">
+        <i class="nav-icon fa-regular fa-dice"></i> Generator
+      </div>
+      <div class="nav-item" data-view="settings" data-action="switchView" data-arg="settings" role="button" tabindex="0">
+        <i class="nav-icon fa-solid fa-gear"></i> Settings
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <!-- Sidebar File Sync Container -->
+      <div id="sidebar-sync-container" class="sync-container hidden"></div>
+      <div class="auto-lock-indicator">
+        <div class="dot"></div>
+        <span id="lock-timer-label">Auto-lock in 5:00</span>
+      </div>
+      <div class="lock-btn" data-action="lockVault" role="button" tabindex="0">
+        <i class="fa-solid fa-lock"></i> Lock Vault
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div style="display: flex; align-items: center; gap: 20px;">
+        <div>
+          <div class="topbar-title" id="topbar-title">Dashboard</div>
+          <div class="topbar-subtitle" id="topbar-subtitle">Overview of your vault</div>
+        </div>
+      </div>
+      <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="search-input" placeholder="Search passwords... (Ctrl+K)" data-on-input="handleSearch" />
+      </div>
+      <button class="btn btn-primary btn-sm" data-action="openAddModal">
+        <i class="fa-solid fa-plus"></i> Add Password
+      </button>
+    </div>
+
+    <!-- VIEW: DASHBOARD -->
+    <div class="view hidden" id="view-dashboard">
+      <!-- Backup Reminder Banner -->
+      <div id="backup-banner-container"></div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon icon-purple"><i class="fa-solid fa-key"></i></div>
+          <div class="stat-value" id="stat-total">0</div>
+          <div class="stat-label">Total Passwords</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-green"><i class="fa-solid fa-shield-check"></i></div>
+          <div class="stat-value" id="stat-strong">0</div>
+          <div class="stat-label">Strong Passwords</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-yellow"><i class="fa-solid fa-star"></i></div>
+          <div class="stat-value" id="stat-favs">0</div>
+          <div class="stat-label">Favorites</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-pink"><i class="fa-solid fa-tags"></i></div>
+          <div class="stat-value" id="stat-cats">0</div>
+          <div class="stat-label">Categories</div>
+        </div>
+      </div>
+      <div class="section-header">
+        <div class="section-title">Recent entries</div>
+        <button class="btn btn-ghost btn-sm" data-action="switchView" data-arg="vault"><i class="fa-solid fa-arrow-right"></i> View All</button>
+      </div>
+      <div class="entries-grid" id="recent-entries"></div>
+    </div>
+
+    <!-- VIEW: VAULT -->
+    <div class="view hidden" id="view-vault">
+      <div class="cat-filter" id="cat-filter">
+        <div class="cat-pill active" data-cat="all" data-action="filterCat" data-arg="all" role="button" tabindex="0"><i class="fa-solid fa-th"></i> All</div>
+        <div class="cat-pill" data-cat="social" data-action="filterCat" data-arg="social" role="button" tabindex="0"><i class="fa-solid fa-heart"></i> Social</div>
+        <div class="cat-pill" data-cat="work" data-action="filterCat" data-arg="work" role="button" tabindex="0"><i class="fa-solid fa-briefcase"></i> Work</div>
+        <div class="cat-pill" data-cat="email" data-action="filterCat" data-arg="email" role="button" tabindex="0"><i class="fa-solid fa-envelope"></i> Email</div>
+        <div class="cat-pill" data-cat="banking" data-action="filterCat" data-arg="banking" role="button" tabindex="0"><i class="fa-solid fa-landmark"></i> Banking</div>
+        <div class="cat-pill" data-cat="shopping" data-action="filterCat" data-arg="shopping" role="button" tabindex="0"><i class="fa-solid fa-bag-shopping"></i> Shopping</div>
+        <div class="cat-pill" data-cat="gaming" data-action="filterCat" data-arg="gaming" role="button" tabindex="0"><i class="fa-solid fa-gamepad"></i> Gaming</div>
+        <div class="cat-pill" data-cat="other" data-action="filterCat" data-arg="other" role="button" tabindex="0"><i class="fa-solid fa-circle-dot"></i> Other</div>
+      </div>
+      <div class="entries-grid" id="vault-entries"></div>
+    </div>
+
+    <!-- VIEW: FAVORITES -->
+    <div class="view hidden" id="view-favorites">
+      <div class="section-header">
+        <div class="section-title">Favorite passwords</div>
+      </div>
+      <div class="entries-grid" id="fav-entries"></div>
+    </div>
+
+    <!-- VIEW: GENERATOR -->
+    <div class="view hidden" id="view-generator">
+      <div class="gen-card">
+        <div class="section-title gen-title"><i class="fa-regular fa-dice"></i> Password Generator</div>
+        <div class="settings-row gen-mode-row">
+          <div class="settings-row-label">Generator Mode</div>
+          <select id="gen-mode" data-on-change="toggleGenMode" class="select-narrow">
+            <option value="password" selected>Random Password</option>
+            <option value="passphrase">Passphrase (Words)</option>
+          </select>
+        </div>
+        <div class="gen-output" id="gen-output">Click Generate to create a password</div>
+        <div class="gen-actions">
+          <button class="btn btn-primary grow" data-action="generatePassword"><i class="fa-solid fa-rotate"></i> Generate</button>
+          <button class="btn btn-ghost" data-action="copyGenPassword" title="Copy"><i class="fa-solid fa-copy"></i></button>
+        </div>
+        <div class="strength-bar gen-strength"><div class="strength-bar-fill" id="gen-strength-bar"></div></div>
+        <div class="strength-label text-muted" id="gen-strength-label">—</div>
+        <div class="divider"></div>
+        <label class="gen-len">Length: <span id="gen-len-label">16 characters</span></label>
+        <div class="range-wrap">
+          <input type="range" id="gen-length" min="8" max="64" value="16" data-on-input="onLengthChange" />
+          <div class="range-val" id="gen-range-val">16</div>
+        </div>
+        <div class="gen-options">
+          <label class="gen-option">
+            <input type="checkbox" id="opt-upper" checked /> <span>Uppercase (A-Z)</span>
+          </label>
+          <label class="gen-option">
+            <input type="checkbox" id="opt-lower" checked /> <span>Lowercase (a-z)</span>
+          </label>
+          <label class="gen-option">
+            <input type="checkbox" id="opt-nums" checked /> <span>Numbers (0-9)</span>
+          </label>
+          <label class="gen-option">
+            <input type="checkbox" id="opt-syms" checked /> <span>Symbols (!@#...)</span>
+          </label>
+        </div>
+      </div>
+      <div class="auth-note gen-note">
+        <i class="fa-solid fa-lightbulb note-icon"></i>
+        Use at least 16 characters with all character types, or a passphrase of 6 or more words. Everything here is generated with your browser's cryptographically secure random number generator.
+      </div>
+    </div>
+
+    <!-- VIEW: SETTINGS -->
+    <div class="view hidden" id="view-settings">
+      <div class="settings-wrap">
+        <!-- Settings sections start here -->
+        <div class="settings-section">
+          <h3><i class="fa-solid fa-shield-halved"></i> Security</h3>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Auto-Lock Timeout</div>
+              <div class="settings-row-sub">Lock vault after inactivity</div>
+            </div>
+            <select id="auto-lock-select" data-on-change="setAutoLock" class="select-narrow">
+              <option value="1">1 minute</option>
+              <option value="5" selected>5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="0">Never</option>
+            </select>
+          </div>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Change Master Password</div>
+              <div class="settings-row-sub">Re-wraps your vault key with a new password</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-action="openChangePwModal"><i class="fa-solid fa-key"></i> Change</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3><i class="fa-solid fa-database"></i> Backup & Restore</h3>
+          <div id="settings-backup-status"></div>
+          <div class="settings-row" id="settings-sync-row">
+            <div>
+              <div class="settings-row-label">Direct File Sync (Auto-Save)</div>
+              <div class="settings-row-sub" id="settings-sync-sub">Automatically writes changes directly to your local file.</div>
+            </div>
+            <div id="settings-sync-actions" class="row-actions"></div>
+          </div>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Export Encrypted Backup</div>
+              <div class="settings-row-sub">Download a .svault backup file</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-action="exportVault"><i class="fa-solid fa-download"></i> Export</button>
+          </div>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Import from Backup</div>
+              <div class="settings-row-sub">Restore from a .svault file</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-action="clickEl" data-arg="import-file"><i class="fa-solid fa-upload"></i> Import</button>
+            <input type="file" id="import-file" accept=".svault" class="hidden" data-on-change="importVault" />
+          </div>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label text-danger">Export Decrypted Passwords (CSV)</div>
+              <div class="settings-row-sub text-danger">Warning: downloads cleartext passwords.</div>
+            </div>
+            <button class="btn btn-danger btn-sm" data-action="promptDecryptedExport"><i class="fa-solid fa-download"></i> Export CSV</button>
+          </div>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Import from CSV (Chrome / Bitwarden)</div>
+              <div class="settings-row-sub">Import passwords from a plain CSV file</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-action="clickEl" data-arg="import-csv-file"><i class="fa-solid fa-upload"></i> Import CSV</button>
+            <input type="file" id="import-csv-file" accept=".csv" class="hidden" data-on-change="importCsv" />
+          </div>
+        </div>
+
+        <div class="settings-section settings-danger">
+          <h3><i class="fa-solid fa-triangle-exclamation"></i> Danger Zone</h3>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Reset Vault</div>
+              <div class="settings-row-sub">Permanently delete all data on this device. Cannot be undone.</div>
+            </div>
+            <button class="btn btn-danger btn-sm" data-action="confirmResetVault"><i class="fa-solid fa-trash"></i> Reset</button>
+          </div>
+        </div>
+
+        <div class="settings-section settings-ok">
+          <h3><i class="fa-solid fa-shield-check"></i> Recovery Phrase Reminder</h3>
+          <div class="reminder-lead">
+            Your <strong>16-word recovery phrase</strong> is the only way to regain access to your vault if you forget your master password. Make sure you have it stored safely:
+          </div>
+          <ul class="reminder-list">
+            <li>Written on paper and kept in a secure location</li>
+            <li>Saved as the downloaded <code>delta-vault-recovery-phrase.txt</code> file</li>
+            <li><strong class="text-danger">Never</strong> share it with anyone or store it online</li>
+          </ul>
+        </div>
+
+        <div class="auth-note">
+          <i class="fa-solid fa-circle-info"></i>
+          Delta Vault · AES-256-GCM with a PBKDF2-SHA256 key (600,000 iterations). Your data stays on this device.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: ADD/EDIT ENTRY ===== -->
+<div class="modal-overlay hidden" id="entry-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Add Password</div>
+      <button class="btn-icon modal-close" data-action="closeModal" data-arg="entry-modal"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="entry-id" />
+      <div class="flex flex-col gap-3">
+        <div class="input-group">
+          <label>Site / App Name *</label>
+          <div class="input-wrap has-icon">
+            <i class="icon fa-solid fa-globe"></i>
+            <input type="text" id="entry-name" placeholder="e.g. Instagram, Gmail, Netflix" />
+          </div>
+        </div>
+        <div class="input-group">
+          <label>Username / Email *</label>
+          <div class="input-wrap has-icon">
+            <i class="icon fa-solid fa-user"></i>
+            <input type="text" id="entry-username" placeholder="username or email" />
+          </div>
+        </div>
+        <div class="input-group">
+          <label>Password *</label>
+          <div class="input-wrap has-icon">
+            <i class="icon fa-solid fa-key"></i>
+            <input type="password" id="entry-password" placeholder="Password" data-on-input="updateModalStrength" />
+            <div class="input-action" style="display:flex;gap:4px">
+              <button class="btn-icon" data-action="toggleVis" data-arg="entry-password" title="Show/Hide"><i class="fa-regular fa-eye"></i></button>
+              <button class="btn-icon" data-action="fillGeneratedPassword" title="Generate"><i class="fa-regular fa-dice"></i></button>
+            </div>
+          </div>
+          <div class="strength-bar"><div class="strength-bar-fill" id="modal-strength-bar"></div></div>
+          <div class="strength-label text-muted" id="modal-strength-label">—</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="input-group">
+            <label>Category</label>
+            <select id="entry-category">
+              <option value="other">Other</option>
+              <option value="social">Social</option>
+              <option value="work">Work</option>
+              <option value="email">Email</option>
+              <option value="banking">Banking</option>
+              <option value="shopping">Shopping</option>
+              <option value="gaming">Gaming</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label>Website URL</label>
+            <div class="input-wrap has-icon">
+              <i class="icon fa-solid fa-link"></i>
+              <input type="url" id="entry-url" placeholder="https://..." />
+            </div>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>Notes</label>
+          <textarea id="entry-notes" placeholder="Any extra notes..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" data-action="closeModal" data-arg="entry-modal">Cancel</button>
+      <button class="btn btn-primary" data-action="saveEntry"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: CHANGE MASTER PW ===== -->
+<div class="modal-overlay hidden" id="changepw-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Change Master Password</div>
+      <button class="btn-icon modal-close" data-action="closeModal" data-arg="changepw-modal"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="flex flex-col gap-3">
+        <div class="input-group">
+          <label>Current Master Password</label>
+          <div class="input-wrap has-icon">
+            <i class="icon fa-solid fa-lock"></i>
+            <input type="password" id="cp-current" placeholder="Current password" />
+          </div>
+        </div>
+        <div class="input-group">
+          <label>New Master Password</label>
+          <div class="input-wrap has-icon">
+            <i class="icon fa-solid fa-lock"></i>
+            <input type="password" id="cp-new" placeholder="At least 12 characters" autocomplete="new-password" data-on-input="updateChangePwStrength" />
+          </div>
+          <div class="strength-bar"><div class="strength-bar-fill" id="cp-strength-bar"></div></div>
+          <div class="strength-label text-muted" id="cp-strength-label">Enter a password to see its strength</div>
+          <div class="pw-hint">Use 12 or more characters and reach <strong>Good</strong> or better. <button type="button" class="link-btn" data-action="suggestPassphrase" data-arg="cp-new,cp-confirm,cp-strength-bar,cp-strength-label">Suggest a passphrase</button></div>
+        </div>
+        <div class="input-group">
+          <label>Confirm New Password</label>
+          <div class="input-wrap has-icon">
+            <i class="icon fa-solid fa-lock"></i>
+            <input type="password" id="cp-confirm" placeholder="Confirm new password" />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" data-action="closeModal" data-arg="changepw-modal">Cancel</button>
+      <button class="btn btn-primary" data-action="changeMasterPassword"><i class="fa-solid fa-key"></i> Update Password</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== DETAIL PANEL ===== -->
+<div class="detail-overlay hidden" id="detail-overlay" data-action="closeDetail">
+  <div class="detail-panel" id="detail-panel">
+    <button class="btn-icon detail-close" data-action="closeModal" data-arg="detail-overlay"><i class="fa-solid fa-xmark"></i></button>
+    <div id="detail-content"></div>
+  </div>
+</div>
+
+<!-- ===== CONFIRM MODAL ===== -->
+<div class="modal-overlay hidden" id="confirm-modal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title" id="confirm-title">Confirm</div>
+      <button class="btn-icon modal-close" data-action="closeModal" data-arg="confirm-modal"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <p id="confirm-msg" style="color:var(--text2);font-size:0.9rem;line-height:1.6"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" data-action="closeModal" data-arg="confirm-modal">Cancel</button>
+      <button class="btn btn-danger" id="confirm-ok-btn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: PASSWORD PROMPT ===== -->
+<div class="modal-overlay hidden" id="password-prompt-modal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">Verify Master Password</div>
+      <button class="btn-icon modal-close" data-action="closeModal" data-arg="password-prompt-modal"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <p style="color:var(--text2);font-size:0.85rem;line-height:1.6;margin-bottom:12px">
+        Please enter your master password to verify authorization.
+      </p>
+      <div class="input-group">
+        <label>Master Password</label>
+        <div class="input-wrap has-icon">
+          <i class="icon fa-solid fa-lock"></i>
+          <input type="password" id="prompt-master-pw" placeholder="Enter master password" />
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" data-action="closeModal" data-arg="password-prompt-modal">Cancel</button>
+      <button class="btn btn-primary" id="prompt-confirm-btn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: MIGRATION SUCCESS ===== -->
+<div class="modal-overlay hidden" id="migration-modal">
+  <div class="modal" style="max-width: 480px;">
+    <div class="modal-header">
+      <div class="modal-title"><i class="fa-solid fa-circle-check" style="color:var(--green)"></i> Vault Upgraded!</div>
+    </div>
+    <div class="modal-body">
+      <p style="color:var(--text2); font-size:0.82rem; line-height:1.6; margin-bottom:12px">
+        We have successfully upgraded your vault database to version 2 (introducing key-wrapping and offline password recovery).
+      </p>
+      <p style="color:var(--text2); font-size:0.82rem; line-height:1.6; margin-bottom:16px">
+        <strong>Write down or download your new 16-word Recovery Phrase.</strong> You will need this phrase to recover your vault if you ever forget your master password.
+      </p>
+      <div id="migration-recovery-box" class="gen-output phrase-box">
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-ghost btn-sm" style="flex:1" data-action="copyMigrationPhrase"><i class="fa-solid fa-copy"></i> Copy Phrase</button>
+        <button class="btn btn-ghost btn-sm" style="flex:1" data-action="downloadMigrationPhrase"><i class="fa-solid fa-download"></i> Download</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" data-action="closeMigrationModal"><i class="fa-solid fa-arrow-right"></i> Done & Enter Vault</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div id="toast-container"></div>
+
+
+</body>
+</html>

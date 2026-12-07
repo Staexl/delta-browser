@@ -1,0 +1,18 @@
+{
+  "_comment": "Permanent public keys of Delta's built-in extensions. The 'key' goes into each manifest.json and fixes the extension ID, which also owns the extension's stored data (the vault). Never change them. No private keys exist or are needed: component extensions are not signed.",
+  "hub": {
+    "name": "Delta",
+    "id": "ojddchcfnmkbbdgifigindinkmcnbega",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqFN/p+s8A8/vGpeatnY77DLtEW4Gq+/6Q+3EMhQj1HJNz9FmOh5iODLyGxtJIFFHFg8fbI+NxFPqe5d1XTm3LzyoRIYuQMI3XN+qqlp6eyMMB03Mct0fhTsIdat/IK9rQIcjvFlDdOyCR9W9lc+f/Nr8hU8yM+V1Q8y1xIGxmquIdUPJ4rxVx3pNYOF3gbISKumTYA1fF+XgEWc8JpKxVVGSr4yuPFsZ/m/UQj1uonDinsk/tDxJV0BnuvRtxqTNQjnOIjEtXvCJDJhP31g10DSM3P+sBpe8nnv45hW5lUa0PMnvusZDkljKFElEIh+XmfAF+7+QggEDybdgjOVwyQIDAQAB"
+  },
+  "pdf": {
+    "name": "Delta PDF",
+    "id": "ghofeknplnjooajjaaggjnkhfpnfekjj",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjJqMkE1mXbCSGMNCXTxIrFflxCoVg6eLvM9cEu8USkbR9LD4rdOQhx3rySUj5tY74c1iYAF1Dn6JlqfE6DVqDK7D4jX4soL7G7cRPrCCgQ2FYjZf2Y4KZ5XpTQ4ezVtKNQbHbHoy+zY4vshYYXyzLZCXuSlsf6OCGKrbQovipX5aQ0kz4zBeJVrYzH9pFSnxLHnr7AW2V55IwZ2pBkiJGc7vnZtnNsVgZAIO6PGB0hEP54q50It40dBumgEAQ9wBT/ook60Jx+ZjQA9IV/Fi1qr64o9tigwFGl2AxceVwv5SlLcoRuBdKTUqOpWgGTZcfpb7WXRNV8L32YxidoPV3wIDAQAB"
+  },
+  "vault": {
+    "name": "Delta Vault",
+    "id": "kekgebknplcffedcdcnnldkegfnghedp",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkjHxAt5I+yALq6kkIm4pjKdijKx+LMA1L/gm4ZZ/+pzWAufDGkdDlv8A4YTO80Q9YzPXJu539bSC6zw0UeB9F6rmPM9Fx7eQEUD7ZZnaG2j8q/npeYeVffcm/AXFZEC2XYAbvgQeuAjlFWby6hYKotCCg6DLhtwA0hjBmvl0FSnm9LdTFqPh4Aq4lUMS29rnkoJ7eCb3eMnP1UBe3Gt76ExRicmXGVodiTzQGE/e02snPLlOn9uj19vQhASBGmmd7FvC6Ds/OQ5jr1LJARYvXErKIlXx6kj4vThrIFeGR+sDgMcLu8noUVsKrGSUE581/Vs28Yq28dKEtF0kvP+9OQIDAQAB"
+  }
+}
