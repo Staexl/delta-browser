@@ -1,6 +1,6 @@
 # Delta Browser
 
-Delta is a rebranded build of Chromium for Windows x64. It is a normal everyday browser: Chrome Web Store extensions, VPN extensions and ad blockers work. New profiles come with uBlock Origin Lite (ad blocker) and Proton VPN (free VPN; sign in with a free Proton account) preinstalled; both can be removed. Delta's name, icon and look are compiled in; everything else is upstream Chromium.
+Delta is a rebranded build of Chromium for Windows x64. It is a normal everyday browser: Chrome Web Store extensions, VPN extensions and ad blockers work. New profiles come with uBlock Origin Lite (ad blocker) and Proton VPN (free VPN; sign in with a free Proton account) preinstalled; both can be removed. Three Delta tools are built in: Delta PDF (merge PDFs, reorder and delete pages, erase image areas), Delta Vault (a local, encrypted password manager) and the Δ button on the toolbar that opens them. Delta's name, icon and look are compiled in; everything else is upstream Chromium.
 
 It is unofficial and built by this repository's GitHub Actions workflow. The installer is not code-signed (Windows SmartScreen will warn) and Delta does not auto-update.
 
@@ -32,9 +32,10 @@ If a job fails for a transient reason (network, runner hiccup), use **Re-run fai
 - `.github/workflows/build.yml`: the workflow.
 - `.github/actions/prepare`, `.github/actions/stage`: composite actions shared by the jobs.
 - `ci/`: the scripts the workflow calls, and `ci/args.gn` (the GN arguments).
-- `branding/`: the Delta branding script and its data.
+- `branding/`: the Delta branding script and its data. `apply_extensions.py` compiles the built-in apps in.
+- `extensions/`: the built-in apps (the Δ hub, Delta PDF, Delta Vault). `keys.json` holds their fixed IDs.
 - `docs/CI.md`: how the pipeline works, the research behind it, and the checklist for the first run.
 
 ## License
 
-Chromium is BSD-licensed; its sources are fetched at build time and are not part of this repository. The license for Delta's own scripts and branding in this repository has not been chosen yet; that is the owner's decision.
+Chromium is BSD-licensed; its sources are fetched at build time and are not part of this repository. Delta PDF bundles pdf.js (Apache 2.0) and pdf-lib (MIT); their licenses are in `extensions/pdf/lib/`. The license for Delta's own scripts and branding in this repository has not been chosen yet; that is the owner's decision.

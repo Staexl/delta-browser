@@ -511,16 +511,87 @@ function getStoredData() {
 }
 
 // =====================================================
+// COMMON-PASSWORD CHECK
+// =====================================================
+// Guessing tools try common words, keyboard runs, sequences and years first,
+// also in look-alike spellings such as P@ssw0rd. This check runs on this device
+// only: it marks those parts of a password and counts the characters left over.
+// Fewer than 6 means a common password with small changes, like "Password123!".
+const COMMON_WORDS = (
+  'password passwort passwd pass letmein welcome admin administrator login master secret ' +
+  'security secure access default changeme guest user test qwerty azerty iloveyou loveyou ' +
+  'love lover monkey dragon shadow sunshine princess football baseball soccer hockey ' +
+  'basketball superman batman spiderman starwars pokemon freedom whatever trustno hello ' +
+  'hunter ranger killer charlie michael jordan jennifer thomas robert daniel andrew joshua ' +
+  'jessica ashley amanda george harley tigger pepper ginger buster summer winter spring ' +
+  'autumn flower cookie cheese chocolate banana orange purple silver golden diamond ' +
+  'computer internet google facebook instagram gmail yahoo hotmail outlook microsoft ' +
+  'windows apple iphone samsung android netflix youtube twitter tiktok whatsapp snapchat ' +
+  'amazon paypal bitcoin money family friend baby angel heaven forever lucky happy smile ' +
+  'beautiful mother father sister brother liverpool chelsea arsenal barcelona madrid ' +
+  'juventus ronaldo messi mustang ferrari mercedes porsche matrix ninja zombie gamer ' +
+  'player minecraft fortnite delta vault'
+).split(' ');
+const KEYBOARD_RUNS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm',
+  '1qaz2wsx3edc4rfv5tgb', 'qazwsxedcrfvtgbyhn', '!@#$%^&*()'];
+const LOOK_ALIKES = { '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g',
+  '@': 'a', '$': 's', '!': 'i', '+': 't' };
+
+function unLeet(s, one) {
+  let out = '';
+  for (const ch of s) out += ch === '1' ? one : (LOOK_ALIKES[ch] || ch);
+  return out;
+}
+
+function isCommonPassword(pw) {
+  if (!pw) return false;
+  const lower = pw.toLowerCase();
+  if (/^(.+?)\1+$/.test(lower)) return true;                 // abcabcabc, PassPass
+  const n = lower.length;
+  const covered = new Array(n).fill(false);
+  const mark = (at, len) => { for (let k = at; k < at + len && k < n; k++) covered[k] = true; };
+  for (const v of [lower, unLeet(lower, 'i'), unLeet(lower, 'l')]) {
+    for (const word of COMMON_WORDS) {
+      for (let at = v.indexOf(word); at !== -1; at = v.indexOf(word, at + 1)) mark(at, word.length);
+    }
+    for (const run of KEYBOARD_RUNS) {
+      for (const row of [run, [...run].reverse().join('')]) {
+        for (let i = 0; i + 4 <= n; i++) {
+          let len = 0;
+          while (i + len < n && row.includes(v.slice(i, i + len + 1))) len++;
+          if (len >= 4) mark(i, len);
+        }
+      }
+    }
+  }
+  const alnum = c => /[a-z0-9]/.test(c);
+  for (let i = 0; i < n; i++) {                                // abc, 4321, aaa, !!!
+    for (const step of [1, -1, 0]) {
+      let j = i;
+      while (j + 1 < n && lower.charCodeAt(j + 1) - lower.charCodeAt(j) === step &&
+             (step === 0 || (alnum(lower[j]) && alnum(lower[j + 1])))) j++;
+      if (j - i >= 2) mark(i, j - i + 1);
+    }
+  }
+  for (const m of lower.matchAll(/(?:19|20)\d\d/g)) mark(m.index, 4);   // years
+  return covered.filter(c => !c).length < 6;
+}
+
+// =====================================================
 // MASTER PASSWORD POLICY
 // =====================================================
-// New master passwords (setup, reset, change) need at least 12 characters and a
-// passwordStrength() score of 3 or more. Existing vaults with older, shorter
+// New master passwords (setup, reset, change) need at least 12 characters, must
+// not be a common password (isCommonPassword) and need a passwordStrength()
+// score of 3 or more. Existing vaults with older, shorter
 // passwords still unlock: unlockVault() does not apply this check.
 const MIN_MASTER_LENGTH = 12;
 
 function validateNewMasterPassword(pw) {
   if (pw.length < MIN_MASTER_LENGTH) {
     return `Use at least ${MIN_MASTER_LENGTH} characters. "Suggest a passphrase" creates a strong one for you.`;
+  }
+  if (isCommonPassword(pw)) {
+    return 'That is a common password with small changes (like "Password123!"), which guessing tools try first. Add more of your own, or use "Suggest a passphrase".';
   }
   if (passwordStrength(pw).score < 3) {
     return 'That password is too easy to guess. Reach a strength of Good or better, or use "Suggest a passphrase".';
@@ -1430,6 +1501,7 @@ function toggleGenMode(mode) {
 
 function passwordStrength(pw) {
   if (!pw) return { score: 0, label: '—', cls: '' };
+  if (isCommonPassword(pw)) return { score: 1, label: 'Too common', cls: 'strength-1' };
   
   if (pw.includes(' ')) {
     // Passphrase: count distinct words of 3+ letters. A word list holds only a few

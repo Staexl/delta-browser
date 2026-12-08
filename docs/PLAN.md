@@ -1,8 +1,12 @@
 # Delta Browser: plan
 
-**Status (2026-12-06, later):** the owner's internet is slow, so they asked for the build to run in the cloud. Proposed: build on GitHub Actions in a new public repo, `Staexl/delta-browser`, which doesn't exist yet. Waiting for the owner's OK. Nothing has been created, installed or downloaded. If the cloud route is approved, the local route below (100 GB free, VS on this PC) isn't needed.
+**Status (2026-12-08):** the cloud route was approved and runs on GitHub Actions in the public repo `Staexl/delta-browser`; `docs/CI.md` describes the pipeline. The local route further down is kept as the fallback.
+- **Check runs:** the first two failed on 2026-12-07. Zip could not store the links in the Chromium source, and then 7-Zip refused relative links when unpacking. Both are fixed (tar archive, `-snld20` on unpack), and the work folder moved to D: because C: was too small. Every check since has passed.
+- **Full build 47925497335** started on 2026-12-07 at 21:40 UTC from commit d4634c1. It has the Delta branding, uBlock Origin Lite and Proton VPN preinstalled, and the built-in Delta PDF, Delta Vault and Delta hub. Its installer appears on the Releases page as a pre-release when it finishes.
+- **Run 47900433800** (an earlier full build without the apps) never started. GitHub lists it as queued but refuses to cancel it, and it holds no jobs.
+- **Next build:** Delta Vault's common-password check was added after build 47925497335 started, so it ships with the next build.
 
-## Cloud build route (proposed)
+## Cloud build route (in use since 2026-12-07)
 - **Claude cloud sessions:** they're Linux sandboxes, so they can't compile a Windows Chromium. Cross-compiling needs a packaged VS toolchain from a Windows PC, and Microsoft's license doesn't allow uploading it.
 - **GitHub-hosted runners:** in a public repo, the standard Windows runners have 4 CPU, 16 GB RAM and 14 GB of guaranteed SSD. They're "free and unlimited on public repositories". Private repos get 2 CPU / 8 GB and metered minutes, which is too little.
   - Each job can run for 6 h, and a whole run for up to 35 days.
@@ -60,12 +64,21 @@ Source: Chromium's Windows build doc, read 2026-12-06.
 - Chromium 151 (July 2026) deleted the last Manifest V2 code, and the Web Store removed MV2 extensions on 2026-08-31. So classic uBlock Origin can't run in a normal Chromium fork. Brave keeps it running only with its own code.
 - Delta ships **uBlock Origin Lite** (MV3) preinstalled. A Brave-style ad blocker built into the browser is a later and much bigger project.
 - VPN extensions use the proxy API, which works in any full Chromium build. VPN apps that cover the whole system work no matter which browser is used.
+- Delta preinstalls **Proton VPN**'s free extension: no data cap, but it covers browser traffic only and needs a free Proton account. A VPN server of Delta's own was ruled out because free cloud servers can be taken back, and Tor because it is slow.
+- Both are Web Store installs for new profiles (`branding/delta.json`), pinned to the toolbar once, and both can be removed.
+
+## Built-in apps
+- **Delta PDF** merges PDFs, reorders and deletes pages, and erases image areas. It bundles pdf.js and pdf-lib, and files never leave the device.
+- **Delta Vault** is a local, encrypted password manager. Its key comes from PBKDF2-SHA256 with 600,000 iterations, and entries are encrypted with AES-256-GCM. A new master password needs 12 or more characters, no common words or patterns, and a strength of Good or better.
+- **The Delta hub** is the Δ button on the toolbar. It opens the other two.
+- They are rebuilt from the owner's earlier PDF and password-manager apps and live in `extensions/`. `branding/apply_extensions.py` compiles them into Chromium as component extensions.
+- Their IDs come from fixed keys in `extensions/keys.json`. Never change those keys: Delta Vault's data is stored under its ID.
 
 ## Branding: where Delta changes Chromium
 - **GN args:** set `branding_path_product` and `branding_path_component`, add a Delta strings `.grd`, and put the Delta icons in `chrome/app/theme/<delta>/`. Source: chromium embedder-dev post, January 2025.
 - **Install settings:** `chrome/install_static/chromium_install_modes.{h,cc}` holds the product and company names, install folder, registry keys and AppUserModelID.
 - **Exe details:** the BRANDING file controls the exe version info.
-- **Look and defaults:** the default theme colours, the new tab page, and the preinstalled extensions. Those are uBlock Origin Lite and Delta Downloader, with Delta Downloader's native host registered under Delta's registry key.
+- **Look and defaults:** the default theme colours, the new tab page, and the preinstalled extensions (uBlock Origin Lite and Proton VPN).
 - **Video codecs:** set `proprietary_codecs=true` and `ffmpeg_branding="Chrome"` so H.264/AAC video plays.
 
 ## Steps
